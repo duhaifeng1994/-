@@ -107,7 +107,7 @@ dotnet build windows/DisplayProbe -c Release
 dotnet windows/DisplayProbe/bin/Release/net10.0-windows/DisplayProbe.dll --self-test
 ```
 
-自测会覆盖程序目录的 self-test.txt。去掉 --self-test 打开中文界面。选择一个输出，点击“预览屏幕”，再点“停止”切换输出。预览窗口放在另一块屏幕可避免画面嵌套。预览为 800×480 画布、目标 15 fps，仅写入内存。显示配置改变后请停止并刷新。“导出报告”保存文本日志。
+自测会覆盖程序目录的 self-test.txt，含帧统计 pipeToPacket 配对自检（可单独用 --stats-test 运行）。去掉 --self-test 打开中文界面。选择一个输出，点击“预览屏幕”，再点“停止”切换输出。预览窗口放在另一块屏幕可避免画面嵌套。预览为 800×480 画布、目标 15 fps，仅写入内存。显示配置改变后请停止并刷新。“导出报告”保存文本日志。
 
 “编码测试”只测试 AMD AMF。测试图案按 60 fps 生成 1800 帧，临时 H.264 文件在解码后删除。编码帧率含输入限速，不代表最高吞吐量。此版本不支持接入平板，不更改桌面布局。
 

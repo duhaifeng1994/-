@@ -7,6 +7,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e) {
         base.OnStartup(e);
         if(e.Args.Contains("--touch-test")){Touch.Check();Shutdown(0);return;}
+        if(e.Args.Contains("--stats-test")){Console.WriteLine(FrameStats.SelfTest());Shutdown(0);return;}
         if(e.Args.Length==2 && e.Args[0] is "--live" or "--wifi"){
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             try{if(e.Args[0]=="--wifi"){Shutdown(await Usb.Wireless(e.Args[1]));return;}
@@ -42,6 +43,7 @@ public partial class App : Application
         File.WriteAllText(report,DateTime.Now+Environment.NewLine);
         void Log(string line)=>File.AppendAllText(report,line+Environment.NewLine);
         try {
+            Log(FrameStats.SelfTest());
             var window=new MainWindow { ShowActivated=false, ShowInTaskbar=false, Opacity=0 };
             window.Show();
             var outputs=Displays.Scan(Log);

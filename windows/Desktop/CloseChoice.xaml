@@ -1,0 +1,13 @@
+<Window x:Class="Suixin.CloseChoice" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="随心副屏" Icon="Suixin.ico" Width="438" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False"
+ Background="#F7F9FD" Foreground="#162342" FontFamily="Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+ <StackPanel Margin="24,20,24,24">
+  <TextBlock Text="关闭窗口后，如何处理？" FontSize="19" FontWeight="SemiBold"/>
+  <TextBlock Text="最小化不会中断投屏。选择后，下次点 × 将直接收起窗口。需要退出时，右键托盘图标选择「断开并退出」。"
+   Margin="0,10,0,20" TextWrapping="Wrap" Foreground="#516382" LineHeight="23"/>
+  <DockPanel>
+   <Button x:Name="Exit" DockPanel.Dock="Right" Content="断开并退出" Background="#E6EBF6" Foreground="#334769" Width="144" Margin="10,0,0,0" Click="ExitClick"/>
+   <Button x:Name="Minimize" Content="最小化到托盘" Background="#3958EC" Foreground="White" IsDefault="True" Click="TrayClick"/>
+  </DockPanel>
+ </StackPanel>
+</Window>

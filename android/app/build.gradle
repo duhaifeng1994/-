@@ -1,0 +1,12 @@
+apply plugin: 'com.android.application'
+android {
+    namespace 'cn.suixin.probe'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'cn.suixin.probe'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.2'
+    }
+}

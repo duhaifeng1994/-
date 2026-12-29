@@ -1,0 +1,18 @@
+# 运行状态、日志、配对密钥、驱动包：本机专用，不随仓库分发
+.driver-review/*
+!.driver-review/.gitkeep
+
+# Android SDK 与 Gradle 缓存、构建输出
+.android-tools/
+**/build/
+**/.gradle/
+local.properties
+
+# .NET 构建输出
+**/bin/
+**/obj/
+
+# IDE 与本机专用快捷方式
+.vs/
+.idea/
+*.lnk

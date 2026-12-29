@@ -64,6 +64,18 @@ try{
     if($LASTEXITCODE){throw '原始布局无法验证'}
     $b=Get-Content $base -Raw | ConvertFrom-Json
     if($b.Count -lt 1 -or @($b | Where-Object Primary).Count -ne 1){throw '本机双屏布局已变化，请重新验证'}
+    # A reboot during a session can bring the stale virtual screen back into the desktop.
+    # Disable it (elevated) and take the baseline again, or ExtensionRoute rejects the layout.
+    $foreign=@($b | Where-Object { $_.Gpu -ne ($b | Where-Object Primary).Gpu })
+    if($foreign.Count){
+        $prep=Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File ""$PSScriptRoot\cycle-vdd.ps1"" -Prepare" -Verb RunAs -WindowStyle Hidden -PassThru
+        $prep.WaitForExit()
+        if($prep.ExitCode -or (Get-PnpDevice -InstanceId 'ROOT\DISPLAY\0001').Problem -ne 'CM_PROB_DISABLED'){throw '上次会话残留的虚拟屏未能禁用，请在设备管理器中禁用 Virtual Display Driver 后重试'}
+        Remove-Item -LiteralPath $base
+        dotnet $dll --baseline $base
+        if($LASTEXITCODE){throw '原始布局无法验证'}
+        $b=Get-Content $base -Raw | ConvertFrom-Json
+    }
     $log="$dir/cycle.log"
     Set-Content $log 'begin'
     Write-Host '即将启用本机专用虚拟屏，请在管理员提示中确认。'

@@ -1,4 +1,4 @@
-﻿param([ValidateRange(1,10)][int]$Rounds=1,[switch]$Live)
+param([ValidateRange(1,10)][int]$Rounds=1,[switch]$Live,[switch]$Prepare)
 $ErrorActionPreference='Stop'
 $dir=Join-Path (Split-Path $PSScriptRoot) '.driver-review'
 $id='ROOT\DISPLAY\0001'
@@ -7,11 +7,27 @@ function Assert-Target {
     $ver=(Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_DriverVersion).Data
     if(!(@($hw) -contains 'Root\MttVDD') -or $ver -ne '26.12.3.103'){throw 'Wrong device'}
 }
+# A reboot or kill during a session skips the finally below and leaves the device
+# enabled. It is dedicated to this tool: disable it so it can be enabled afresh.
+function Recover {
+    if((Get-PnpDevice -InstanceId $id).Problem -eq 'CM_PROB_DISABLED'){return $false}
+    & "$env:windir\System32\pnputil.exe" /disable-device $id | Out-Null
+    if($LASTEXITCODE -eq 1167){Disable-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction Stop}
+    elseif($LASTEXITCODE){throw "Disable $LASTEXITCODE"}
+    $settle=[DateTime]::UtcNow.AddSeconds(10)
+    while([DateTime]::UtcNow -lt $settle -and (Get-PnpDevice -InstanceId $id).Problem -ne 'CM_PROB_DISABLED'){Start-Sleep -Milliseconds 250}
+    if((Get-PnpDevice -InstanceId $id).Problem -ne 'CM_PROB_DISABLED'){throw 'Expected disabled device'}
+    Start-Sleep -Seconds 2
+    return $true
+}
 function Signal($s){Add-Content "$dir\cycle.log" -Value $s}
 try{
+    Assert-Target
+    # -Prepare: only clear a stale enabled device so the caller can take a clean baseline.
+    if($Prepare){$null=Recover;exit 0}
     for($n=1;$n -le $Rounds;$n++){
         Assert-Target
-        if((Get-PnpDevice -InstanceId $id).Problem -ne 'CM_PROB_DISABLED'){throw 'Expected disabled device'}
+        if(Recover){Signal "recovered $n"}
         $activated=$false
         try{
             & "$env:windir\System32\pnputil.exe" /enable-device $id

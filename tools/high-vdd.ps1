@@ -1,11 +1,12 @@
-﻿param([switch]$Live)
+param([switch]$Live)
 $ErrorActionPreference='Stop'
 $dir=Join-Path (Split-Path $PSScriptRoot) '.driver-review'
 $file='C:\VirtualDisplayDriver\vdd_settings.xml'
 $original='7CE03AF45C68283DDA56D66C69253391C8F84B5BC2B76888AB822F8396E4E808'
 try{
     if((Get-FileHash $file).Hash -ne $original){throw 'Unexpected config'}
-    if((Get-PnpDevice -InstanceId 'ROOT\DISPLAY\0001').Problem -ne 'CM_PROB_DISABLED'){throw 'Device not disabled'}
+    # Device state (including a stale enabled one) is validated and recovered by cycle-vdd.ps1.
+    if(!(Get-PnpDevice -InstanceId 'ROOT\DISPLAY\0001')){throw 'Device missing'}
     $bytes=[IO.File]::ReadAllBytes($file)
     $xml=[xml](Get-Content $file -Raw)
     $xml.vdd_settings.resolutions.resolution.width='2560'

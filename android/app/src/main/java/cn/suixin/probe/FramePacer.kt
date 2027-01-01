@@ -10,6 +10,8 @@ import android.view.Choreographer
 internal class FramePacer(private val codec:MediaCodec,fps:Int,private val stats:FrameStats?,
     private val refresh:()->Float,private val fatal:()->Unit):Choreographer.FrameCallback,AutoCloseable {
     private val step=1000000000L/fps
+    // Avoid waiting a full display refresh for a frame which is already due.
+    private val lead=minOf(step/2,6000000L)
     private val thread=HandlerThread("SuixinVSync").apply{start()}
     private val handler=Handler(thread.looper)
     private var index=-1
@@ -18,7 +20,8 @@ internal class FramePacer(private val codec:MediaCodec,fps:Int,private val stats
     private var tick=System.nanoTime()
     private var refreshNs=0L
     private var stopped=false
-    private var fallback=false
+    @Volatile private var fallback=false
+    val active get()=!fallback
     private var vsync:Choreographer?=null
     init{
         handler.post{
@@ -79,15 +82,19 @@ internal class FramePacer(private val codec:MediaCodec,fps:Int,private val stats
                 release(false,0)
                 due=0L
             }else{
-                val target=due.coerceIn(now,now+step/2)
+                val target=due.coerceIn(now,now+lead)
                 release(true,target)
-                due=minOf(due+step,now+step/2)
+                due=minOf(due+step,now+lead)
             }
         }
         if(due==0L || now-due>step*2){
             stats?.submitted(id,0)
             codec.releaseOutputBuffer(i,true)
-            due=now+step/2
+            due=now+step+lead/2
+        }else if(due<=now+lead){
+            stats?.submitted(id,0)
+            codec.releaseOutputBuffer(i,maxOf(now,due))
+            due=if(now-due>step/2)now+step else due+step
         }else{
             index=i
             pts=id

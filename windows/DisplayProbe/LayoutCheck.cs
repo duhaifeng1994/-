@@ -14,26 +14,30 @@ static unsafe partial class Displays
     [DllImport("user32")]
     static extern int SetDisplayConfig(uint n,[In] PathInfo[] paths,uint m,[In] byte[] modes,uint flags);
 
+    [ThreadStatic] static PathInfo[]? queryPaths;
+    [ThreadStatic] static byte[]? queryModes;
     public static Route[] ActiveRoutes(bool requireValidation=true,bool queryOnly=false)
     {
         Check(GetDisplayConfigBufferSizes(2,out var n,out var m));
-        var paths=new PathInfo[n];
-        var modes=new byte[m*64];
+        var paths=queryOnly && queryPaths?.Length>=n?queryPaths:new PathInfo[n];
+        var modes=queryOnly && queryModes?.Length>=m*64?queryModes:new byte[m*64];
+        if(queryOnly){queryPaths=paths;queryModes=modes;}
         Check(QueryDisplayConfig(2,ref n,paths,ref m,modes,0));
         // SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_VALIDATE. Never apply.
         var validation=queryOnly?0:SetDisplayConfig(n,paths,m,modes,0x20|0x40);
         if(requireValidation) Check(validation);
         else if(validation!=0) Console.WriteLine($"SDC_VALIDATE {validation}");
-        var result=new List<Route>();
-        foreach(var p in paths.Take((int)n)) {
+        var result=new Route[n];
+        for(int j=0;j<n;j++){
+            var p=paths[j];
             if(p.Mode>=m) throw new InvalidDataException("缺少显示模式");
             int pos=checked((int)p.Mode*64);
             int Read(int i)=>BitConverter.ToInt32(modes,pos+i);
             if(Read(0)!=1) throw new InvalidDataException("源模式无效");
-            result.Add(new(p.Luid,p.Source,p.TargetLuid,p.Target,Read(28),Read(32),
-                Read(16),Read(20),p.Rotation,p.Scaling,p.Numerator,p.Denominator));
+            result[j]=new(p.Luid,p.Source,p.TargetLuid,p.Target,Read(28),Read(32),
+                Read(16),Read(20),p.Rotation,p.Scaling,p.Numerator,p.Denominator);
         }
-        return result.ToArray();
+        return result;
     }
 }
 

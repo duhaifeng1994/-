@@ -42,7 +42,8 @@ static class Extension {
             Console.WriteLine($"Actual {mode}");
             if(mode.Width!=width || mode.Height!=height || mode.HzNumerator!=60*mode.HzDenominator || mode.TargetGpu!=extra.TargetGpu || mode.Target!=extra.Target)throw new IOException("虚拟屏切换失败 (11)");
     }
-    public static async Task<int> Test(string path,bool high=false,bool usb=false) {
+    public static async Task<int> Test(string path,bool high=false,bool usb=false,string? benchmark=null) {
+        if(benchmark!=null)await Prepare(path,Usb.Width,Usb.Height);
         if(high || usb) await Prepare(path,high?2560:Usb.Width,high?1600:Usb.Height);
         var baseline=JsonSerializer.Deserialize<Route[]>(File.ReadAllText(path))!;
         var routes=Displays.ActiveRoutes(false);
@@ -68,6 +69,22 @@ static class Extension {
             }finally{SetThreadDpiAwarenessContext(prior);}
             await Task.Delay(500);
             if(MonitorFromWindow(h,0)!=Displays.Monitor(target))return 12;
+            if(benchmark!=null){
+                window.Background=Brushes.MidnightBlue;
+                marker.BeginAnimation(UIElement.OpacityProperty,null);
+                marker.Text="P3";
+                if(benchmark=="motion" || benchmark.StartsWith("gdi")){
+                    var shift=new TranslateTransform();
+                    marker.RenderTransform=shift;
+                    shift.BeginAnimation(TranslateTransform.XProperty,new System.Windows.Media.Animation.DoubleAnimation(-400,400,TimeSpan.FromSeconds(1)){
+                        AutoReverse=true,RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever});
+                }
+                if(benchmark=="desktop")window.Hide();
+                await Task.Delay(300);
+                if(benchmark.StartsWith("gdi"))await Video.GdiBench(extra,benchmark=="gdi2");
+                else await Video.Benchmark(extra,benchmark);
+                return 0;
+            }
             if(usb){
                 var clock=System.Diagnostics.Stopwatch.StartNew();
                 var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};

@@ -6,6 +6,33 @@ public partial class App : Application
     [System.Runtime.InteropServices.DllImport("user32")] static extern nint SetThreadDpiAwarenessContext(nint context);
     protected override async void OnStartup(StartupEventArgs e) {
         base.OnStartup(e);
+        if(e.Args.Length==1 && e.Args[0]=="--capture-online"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{
+                var r=Displays.ActiveRoutes().Single(x=>Displays.IsDedicated(x.Gpu));
+                await Video.Benchmark(r,"online");
+                Shutdown(0);
+            }catch(Exception ex){Console.Error.WriteLine(ex.Message);Shutdown(1);}
+            return;
+        }
+        if(e.Args.Length==3 && e.Args[0]=="--capture-test" && e.Args[2] is "static" or "motion" or "desktop" or "gdi1" or "gdi2"){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{Shutdown(await Extension.Test(e.Args[1],benchmark:e.Args[2]));}
+            catch(Exception ex){Console.Error.WriteLine(ex.Message);Shutdown(1);}
+            return;
+        }
+        if(e.Args.Contains("--gpu-probe")){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{await Video.GpuProbe();Shutdown(0);}
+            catch(Exception ex){Console.Error.WriteLine(ex.Message);Shutdown(1);}
+            return;
+        }
+        if(e.Args.Contains("--ack-test")){
+            ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            try{await FrameAcks.Check();Touch.Check();Shutdown(0);}
+            catch(Exception ex){Console.Error.WriteLine(ex.Message);Shutdown(1);}
+            return;
+        }
         if(e.Args.Contains("--touch-test")){Touch.Check();Shutdown(0);return;}
         if(e.Args.Contains("--stats-test")){Console.WriteLine(FrameStats.SelfTest());Shutdown(0);return;}
         if(e.Args.Length==2 && e.Args[0] is "--live" or "--wifi"){

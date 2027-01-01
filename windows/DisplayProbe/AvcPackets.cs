@@ -38,7 +38,7 @@ static class AvcPackets {
         }
         return prefix;
     }
-    public static async Task Read(Stream stream,Func<byte[],Task> send,Route? target,CancellationToken token){
+    public static async Task Read(Stream stream,Func<ReadOnlyMemory<byte>,Task> send,Route? target,CancellationToken token){
         var header=new byte[13];
         await stream.ReadExactlyAsync(header,token);
         Require(header.AsSpan(0,3).SequenceEqual("FLV"u8) && Length(header.AsSpan(5),4)==9);
@@ -59,13 +59,27 @@ static class AvcPackets {
             if(buf[1]==2)return;
             if(buf[1]==0){prefix=ReadConfig(buf.AsSpan(5,size-5),config);continue;}
             Require(buf[1]==1 && prefix>0);
-            frame.SetLength(0);
-            if(buf[0]>>4==1)config.WriteTo(frame);
-            ReadOnlySpan<byte> data=buf.AsSpan(5,size-5);
-            while(!data.IsEmpty)CopyNal(ref data,prefix,frame);
-            Require(frame.Length>0);
+            // The consumer completes its TLS write before the next packet reuses buf.
+            ReadOnlyMemory<byte> packet;
+            Require(size>5);
+            if(prefix==4 && buf[0]>>4!=1){
+                int pos=5;
+                while(pos<size){
+                    var length=Length(buf.AsSpan(pos,size-pos),4);
+                    Require(length>0 && length<=size-pos-4);
+                    BinaryPrimitives.WriteInt32BigEndian(buf.AsSpan(pos,4),1);
+                    pos+=4+length;
+                }
+                packet=buf.AsMemory(5,size-5);
+            }else{
+                frame.SetLength(0);
+                if(buf[0]>>4==1)config.WriteTo(frame);
+                ReadOnlySpan<byte> data=buf.AsSpan(5,size-5);
+                while(!data.IsEmpty)CopyNal(ref data,prefix,frame);
+                packet=frame.GetBuffer().AsMemory(0,(int)frame.Length);
+            }
             if(target!=null)LayoutCheck.Position(target,Displays.ActiveRoutes(false,queryOnly:true));
-            await send(frame.ToArray());
+            await send(packet);
         }
     }
 }

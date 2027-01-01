@@ -14,13 +14,14 @@ static partial class Video
             if(Path.IsPathFullyQualified(dir) && File.Exists(Path.Combine(dir,"ffmpeg.exe"))) return Path.Combine(dir,"ffmpeg.exe");
         throw new FileNotFoundException("请先安装 FFmpeg。");
     }
-    static async Task<string> Run(string args,CancellationToken token,Func<Stream,Task>? read=null,Action<Stream>? write=null) {
+    static async Task<string> Run(string args,CancellationToken token,Func<Stream,Task>? read=null,Action<Stream>? write=null,Action<Process>? started=null) {
         token.ThrowIfCancellationRequested();
         using var p=Process.Start(new ProcessStartInfo(FindTool(),"-hide_banner -nostdin -nostats -loglevel error "+args){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=write!=null,RedirectStandardOutput=true,RedirectStandardError=true
         })!;
         void Kill(){try{if(!p.HasExited)p.Kill();}catch(InvalidOperationException){}}
         using var reg=token.Register(Kill);
+        started?.Invoke(p);
         var errors=p.StandardError.ReadToEndAsync();
         var pump=write==null?Task.CompletedTask:Task.Factory.StartNew(()=>{
             using var pipe=p.StandardInput.BaseStream;

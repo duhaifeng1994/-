@@ -48,18 +48,26 @@ static unsafe class ScreenCopy {
         }
     }
 
-    public static void Pump(Stream pipe,Route r,int fps,int frames,CancellationToken token){
+    [DllImport("gdi32",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern nint CreateDC(string driver,string device,nint output,nint init);
+    public static void Pump(Stream pipe,Route r,int fps,int frames,CancellationToken token,bool dedicated=false,bool overlap=false){
         // Keep the DPI context, source DC and DIB on the same worker thread.
         var stats=FrameStats.Enabled?new FrameStats("capture"):null;
-        nint prior=SetThreadDpiAwarenessContext(-4), screen=0,dc=0,dib=0,old=0;
+        nint prior=SetThreadDpiAwarenessContext(-4), screen=0,dc=0,dib=0,old=0,other=0,second=0;
+        Task writer=Task.CompletedTask;
         try {
-            screen=GetDC(0);
+            screen=dedicated?CreateDC("DISPLAY",Displays.Scan().Single(o=>o.Luid==r.Gpu && o.Target==r.Target).Name,0,0):GetDC(0);
             dc=CreateCompatibleDC(screen);
             BitmapInfo info=new(){size=40,width=r.Width,height=-r.Height,planes=1,bits=32};
             dib=CreateDIBSection(screen,ref info,0,out var pixels,0,0);
             if(screen==0||dc==0||dib==0||pixels==0)throw new Win32Exception();
             old=SelectObject(dc,dib);
             if(old==0 || old==-1)throw new IOException("无法创建副屏画面缓冲区");
+            if(overlap){
+                other=CreateDIBSection(screen,ref info,0,out second,0,0);
+                if(other==0||second==0)throw new Win32Exception();
+            }
+            int bytes=checked(r.Width*r.Height*4);
             var clock=Stopwatch.StartNew();
             using var handle=CreateTimer(0,0,2,0x100002);
             using var wake=new AutoResetEvent(false);
@@ -81,7 +89,7 @@ static unsafe class ScreenCopy {
                 r=LayoutCheck.Position(r,Displays.ActiveRoutes(false,true));
                 var t1=FrameStats.Now();
                 // SRCCOPY only. Never toggle CAPTUREBLT or the system cursor.
-                if(!BitBlt(dc,0,0,r.Width,r.Height,screen,r.X,r.Y,0x00CC0020))throw new Win32Exception();
+                if(!BitBlt(dc,0,0,r.Width,r.Height,screen,dedicated?0:r.X,dedicated?0:r.Y,0x00CC0020))throw new Win32Exception();
                 var t2=FrameStats.Now();
                 Overlay(dc,r);
                 var t3=FrameStats.Now();
@@ -91,11 +99,21 @@ static unsafe class ScreenCopy {
                 if(LayoutCheck.Position(r,Displays.ActiveRoutes(false,true))!=r){i--;continue;}
                 double copied=clock.Elapsed.TotalMilliseconds;
                 var t5=FrameStats.Now();
-                if(stats!=null)FrameStats.Input(t5);
-                pipe.Write(new ReadOnlySpan<byte>((void*)pixels,checked(r.Width*r.Height*4)));
+                if(overlap){
+                    writer.GetAwaiter().GetResult();
+                    if(SelectObject(dc,other)!=dib)throw new IOException("副屏缓冲区切换失败");
+                    (dib,other)=(other,dib);
+                    (pixels,second)=(second,pixels);
+                    var ready=second;
+                    if(stats!=null)FrameStats.Input(t5);
+                    writer=Task.Run(()=>pipe.Write(new ReadOnlySpan<byte>((void*)ready,bytes)));
+                }else{
+                    if(stats!=null)FrameStats.Input(t5);
+                    pipe.Write(new ReadOnlySpan<byte>((void*)pixels,bytes));
+                }
                 double end=clock.Elapsed.TotalMilliseconds;
                 if(stats!=null){
-                    stats.Duration("pipe",t5,FrameStats.Now());
+                    stats.Duration(overlap?"handoff":"pipe",t5,FrameStats.Now());
                     stats.Interval(t0);
                     stats.Duration("layout1",t0,t1);stats.Duration("layout2",t4,t5);
                     stats.Duration("blit",t1,t2);stats.Duration("cursor",t2,t3);stats.Duration("flush",t3,t4);
@@ -108,12 +126,15 @@ static unsafe class ScreenCopy {
                     last=end;copy=write=late=0;
                 }
             }
+            writer.GetAwaiter().GetResult();
         } finally {
+            try{writer.GetAwaiter().GetResult();}catch(Exception){}
             stats?.Flush(true);
             if(old!=0 && old!=-1)SelectObject(dc,old);
             if(dib!=0)DeleteObject(dib);
+            if(other!=0)DeleteObject(other);
             if(dc!=0)DeleteDC(dc);
-            if(screen!=0)ReleaseDC(0,screen);
+            if(screen!=0){if(dedicated)DeleteDC(screen);else ReleaseDC(0,screen);}
             SetThreadDpiAwarenessContext(prior);
         }
     }

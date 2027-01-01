@@ -138,9 +138,19 @@ static class Usb {
             if(await Receive()!=1)throw new IOException("解码器未就绪");
             var feedback=touch?.Listen(Receive,timer)??meter?.Listen(Receive);
             int sent=0;
-            var stats=FrameStats.Enabled?new FrameStats(mode):null;
+            // Opt in until longer trials demonstrate a presentation benefit.
+            bool sync=Environment.GetEnvironmentVariable("SUIXIN_SYNC_ACK")!="0";
+            var stats=FrameStats.Enabled?new FrameStats(mode+(sync?"-sync":"-async")):null;
+            var acks=new FrameAcks(()=>touch?.Ack(ct)??Receive(),id=>{
+                ct.ThrowIfCancellationRequested();
+                timer.CancelAfter(6500);
+                File.WriteAllText(".driver-review/live-heartbeat",id.ToString());
+                if(id==30)Console.WriteLine("已连接，请按显示设置中的位置拖动窗口。点平板上方按钮断开。");
+            },sync);
+            if(live)timer.CancelAfter(6500);
             try{
             await Video.StreamUsb(baseline,async data=>{
+                if(acks.MustDrain(sent))await acks.Drain(stats);
                 long arrival=FrameStats.Now();
                 stats?.Interval(arrival);
                 stats?.Packet(arrival);
@@ -150,13 +160,10 @@ static class Usb {
                 stats?.Duration("tlsWrite",arrival,FrameStats.Now());
                 stats?.Flush();
                 if(live && sent%30==0){
-                    long wait=FrameStats.Now();
-                    if(await (touch?.Ack(ct)??Receive())!=sent)throw new IOException("平板应答异常");
-                    stats?.Duration("ackWait",wait,FrameStats.Now());
-                    timer.CancelAfter(6500);
-                    if(sent==30)Console.WriteLine("已连接，请按显示设置中的位置拖动窗口。点平板上方按钮断开。");
-                    File.WriteAllText(".driver-review/live-heartbeat",sent.ToString());
-                    if(File.Exists(".driver-review/stop-live")){
+                    acks.Begin(sent);
+                    bool stop=File.Exists(".driver-review/stop-live");
+                    if(stop || acks.MustDrain(sent))await acks.Drain(stats);
+                    if(stop){
                         await Send(0);
                         if(feedback!=null)await feedback;
                         if(dry)touch!.Verify();
@@ -168,6 +175,12 @@ static class Usb {
                     }
                 }
             },ct,live);
+            await acks.Drain(stats);
+            }catch{
+                timer.Cancel();
+                try{await acks.Drain(null);}catch(Exception){/* Preserve the stream failure. */}
+                if(feedback!=null)try{await feedback;}catch(Exception){}
+                throw;
             }finally{stats?.Flush(true);}
             await Send(0);
             if(feedback!=null)await feedback;

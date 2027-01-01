@@ -382,7 +382,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                 },Handler(mainLooper))
                 codec.start()
                 if(balanced)pacer=FramePacer(codec,fps,stats,{screen.display?.refreshRate?:60f},{runCatching{sock.close()}})
-                val pacing=if(balanced)"均衡" else "即时"
                 report("$mode 已认证 · "+name+" · $w × $h · $fps fps")
                 out.writeInt(1)
                 val owner=Thread.currentThread()
@@ -475,7 +474,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
                             lastTime=now
                             lastCount=count
                             runOnUiThread{
-                            status.text=(if(touch)"触控 · 双指轻点显示菜单  ·  " else "$mode  ·  ") + +w+"×"+h+"  ·  %.1f fps  ·  $pacing  ·  点此断开".format(rate)
+                            val pacing=if(pacer?.active==true)"均衡" else "即时"
+                            status.text=(if(touch)"触控 · 双指轻点显示菜单  ·  " else "$mode  ·  ") + w+"×"+h+"  ·  %.1f fps  ·  $pacing  ·  点此断开".format(rate)
                             if(!playing){playing=true;revealStatus()}
                             status.alpha=0.8f
                             status.textSize=11f

@@ -16,3 +16,30 @@ local.properties
 .vs/
 .idea/
 *.lnk
+
+# Local caches, test reports and distributable builds
+.kotlin/
+*.user
+*.suo
+*.log
+*.apk
+*.aab
+*.h264
+*.dmp
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Signing material, pairing data and local configuration
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.pem
+*.key
+*.dpapi
+keystore.properties
+.env
+.env.*
+!.env.example
